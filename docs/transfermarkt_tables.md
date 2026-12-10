@@ -1,5 +1,12 @@
 # Transfermarkt tables for notebooks
 
+This is the base for the [attacker notebook](../notebooks/transfermarkt_modeling.ipynb)
+and the combined modeling database. For the tuned experiments, open the
+[working dataset guide](../data/README.md). Default inputs under
+`data/raw/transfermarkt-datasets/` are `games.csv`, `appearances.csv`,
+`players.csv`, `clubs.csv`, `competitions.csv`, `player_valuations.csv`,
+`game_lineups.csv`, and `club_games.csv`.
+
 Build the tables from the project folder:
 
 ```powershell
@@ -51,7 +58,7 @@ import sqlite3
 import pandas as pd
 from pathlib import Path
 
-root = Path(r"C:\Projects\soccerML")  # change for another computer
+root = next(p for p in (Path.cwd(), *Path.cwd().parents) if (p / "pyproject.toml").is_file())
 with sqlite3.connect(root / "data/processed/transfermarkt/transfermarkt.sqlite") as con:
     players = pd.read_sql_query("SELECT * FROM player_season", con)
     matches = pd.read_sql_query(

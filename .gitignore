@@ -23,6 +23,7 @@ __pycache__/
 /reports/*.json
 /models/*.joblib
 /models/*.pkl
+/models/*.pt
 
 # Additional Python ignore rules from GitHub
 # Byte-compiled / optimized / DLL files

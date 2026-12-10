@@ -1,28 +1,61 @@
-# Data
+# Using the soccer data
 
-- `raw/`: untouched source exports; keep source URL, export date, units, and season notes.
-- `processed/`: cleaned, joined player-season CSV files for experiments.
+Open `data/processed/working.sqlite` to query the combined data used by the [modeling notebooks](../notebooks/README.md). The published notebook results used five leagues across 2012–13 through 2025–26. Counts below describe that local build.
 
-The initial unit of observation is one player in one team, league, and season.
-Use stable IDs and an explicit player-ID mapping between providers; names alone
-are not reliable join keys. Resolve transfers and duplicate season totals before training.
-Use consistent season strings such as `2022-2023` so chronological sorting works.
+| Table or view | Row and key | When to use it |
+| --- | --- | --- |
+| `matches` | 25,241 fixtures. Key: `game_id`. | Match outcomes and retrospective context. There are 14,812 OpenFootball fixture links, 2,677 fixtures with Understat expected goals (xG), and 238 with Dortmund match-day weather. |
+| `player_match` | 726,823 appearances. Key: `player_id, game_id`. | Join to `matches` on `game_id` for retrospective analysis. A match is repeated across its appearances, so compute match-level totals from `matches`. |
+| `scoring_examples` | One labeled appearance. Same key as `player_match`. | Predict `target_scored`, conditional on playing. Includes earlier appearances and team xG history. This view omits final scores, current minutes, and full-day weather. |
+| `player_season` | 37,419 player-league-seasons. Key: `player_id, competition_id, season`. | Use season-end totals to predict an exact-next-season outcome. The playing-time notebook has 21,461 rows with observed next-season minutes in the same league. A missing future outcome stays null. |
 
-Required columns: `player_id`, `season`, `league`, `position`, and your target column.
-Optional numeric features: `age`, `height_cm`, `weight_kg`, `market_value_eur`,
-`goals_per_match`, `goals_per_season`, `assists_per_match`, `minutes_played`,
-`matches_won`, `annual_wage_eur`. Missing numeric values are imputed during training.
-Keep currency and wage periods consistent. Record the observation date of economic data.
+### Read a subset in pandas
 
-Define your classification target separately, with its meaning and prediction date.
-For next-season performance, shift future outcomes back to the predictor-season row.
-Remove any feature that reveals the label or was unavailable at prediction time.
-The code only excludes the target column automatically; it cannot detect indirect leakage.
-Team/match outcomes will need a separately aggregated team/match table and split strategy.
+Run this cell in the repository root or its notebook folder. It opens the database read-only and returns one row per league in the scoring holdout.
 
-Planned sources: Transfermarkt (economic/biometric data) and FBref (performance).
-Check each provider's access terms, licensing, and attribution before collection or reuse.
-The FBref collector is documented in `docs/fbref_download.md`; its exports and
-HTML cache live in `raw/fbref/`. It preserves all returned columns, with separate
-league/season/match folders and completeness manifests. Raw collector exports
-must be cleaned and joined before being used as model input.
+```python
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import pandas as pd
+
+root = next(p for p in (Path.cwd(), *Path.cwd().parents) if (p / "pyproject.toml").is_file())
+uri = (root / "data/processed/working.sqlite").as_uri() + "?mode=ro"
+with closing(sqlite3.connect(uri, uri=True)) as db:
+    by_league = pd.read_sql_query("""
+        SELECT league, COUNT(*) AS appearances, SUM(target_scored) AS scoring_appearances
+        FROM scoring_examples WHERE season = ?
+        GROUP BY league ORDER BY league
+    """, db, params=("2025-2026",))
+print(by_league)
+```
+
+### Rebuild after inputs change
+
+Run these commands in PowerShell from the repository root with the [project environment](../README.md) installed. If the working database is already present, you can open it directly.
+
+1. **Prepare the base tables.** Place the Transfermarkt CSV exports under `data/raw/transfermarkt-datasets/`. The builder reads local exports. It accepts flat files or nested export folders and needs games, appearances, players, player valuations, game lineups, club games, clubs, and competitions. [Source filenames and table definitions](../docs/transfermarkt_tables.md)
+
+   ```powershell
+   .\.venv\Scripts\python.exe scripts/prepare_transfermarkt.py
+   ```
+
+2. **Collect fixture inputs.** These are the external soccer providers used by the current database. The broader event and tracking collections can be downloaded independently. [Provider coverage and verification](../docs/external_data.md)
+
+   ```powershell
+   .\.venv\Scripts\python.exe scripts/download_external.py openfootball understat --start-year 2012 --end-year 2025
+   .\.venv\Scripts\python.exe scripts/download_external.py --verify-only openfootball understat
+   ```
+
+3. **Match fixtures and build the database.** The first command refreshes `match_reference.sqlite` and downloads missing weather for the covered venue and seasons. Omit `--weather` to use the local weather cache. The second uses the reference, prepared Transfermarkt database, and local Understat fixture CSVs to rebuild `working.sqlite`. Close open connections before replacing a database on Windows.
+
+   ```powershell
+   .\.venv\Scripts\python.exe scripts/build_match_reference.py --start-year 2012 --end-year 2025 --weather
+   .\.venv\Scripts\python.exe scripts/build_working_dataset.py
+   ```
+
+The working builder checks source row counts and unique keys. A newly downloaded event or player file needs an explicit mapping and aggregation at the intended row level before it can contribute a feature. Use the reference database’s `overlap` view to review unmatched fixture names and score conflicts.
+
+### Choosing features
+
+For a pre-match prediction, select prior observations and use a later season for evaluation. Same-game xG and daily weather describe the completed fixture. Position and height are player-profile snapshots. Missing xG and weather stay null. Use coverage counts when interpreting averages. For season-end forecasts, use observed next-season labels and state how transfers and exits affect the cohort. More detailed descriptions of valuations, prior statistics, and target timing are in the [Transfermarkt table guide](../docs/transfermarkt_tables.md).

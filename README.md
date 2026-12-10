@@ -1,68 +1,38 @@
 # Soccer machine learning
 
-To prepare the local Transfermarkt data for Jupyter, run
-`python scripts/prepare_transfermarkt.py`, then open
-`notebooks/transfermarkt_modeling.ipynb`. See [table documentation](docs/transfermarkt_tables.md).
+This project uses player and match records from the Premier League, Bundesliga, La Liga, Serie A, and Ligue 1 to predict playing time and scoring. The local working database covers 2012–13 through 2025–26. The executed notebooks contain the plots, tuning results, and interpretation.
 
-Just the starting point for comparing supervised classifiers using soccer performance
-and economic data. Initial experiments use player-season records across Ligue 1
-(France), Premier League, Serie A, Bundesliga, and La Liga. Position filters allow
-separate comparisons for defenders, midfielders, forwards, and goalkeepers.
+## Open the completed work
 
-## Structure
+| Question | Notebook | Held-out result |
+| --- | --- | --- |
+| Which returning players will play at least 900 minutes in the same league next season? | [Season playing time](notebooks/season_models.ipynb) | On 1,629 player-league rows, the tuned decision tree reached 0.669 macro F1. Repeating the previous season’s playing-time status also reached 0.669 after rounding. |
+| Given that a player appears, will they score? | [Match scoring](notebooks/match_scoring_network.ipynb) | On 54,302 appearances, the PyTorch network achieved 0.213 average precision, logistic regression 0.207, and the scoring rate was 0.079. |
+| Will a returning attacker score five league goals next season? | [Transfermarkt starter](notebooks/transfermarkt_modeling.ipynb) | A smaller worked example of filtering a cohort, fitting classifiers, and reading a confusion matrix. |
 
-```text
-data/raw/              Original source exports
-data/processed/        Prepared player-season tables
-src/soccer_ml/
-    data.py            Load and filter datasets
-    features.py        Select, impute, scale, and encode features
-    models.py          Classifier registry
-    evaluation.py      Classification metrics
-    experiment.py      Train and compare classifiers
-scripts/               Command-line entry script
-models/                Future saved pipelines
-reports/               Evaluation results
-notebooks/             Exploratory analysis
-remote/                Local remote-work files (ignored by Git)
-```
-
-## Start
-
-From this folder, create an environment and install the project:
+To read the results, open a notebook in a viewer that renders Jupyter output. To rerun it locally, open PowerShell **in the repository root**. On a fresh checkout, create the environment with `py -3 -m venv .venv` using Python 3.10 or later. The completed runs used Python 3.13.
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e .
-soccer-ml data/processed/player_seasons.csv --target performance_class --test-season 2024-2025
+.\.venv\Scripts\python.exe -m pip install -e ".[notebooks]"
+.\.venv\Scripts\python.exe -m jupyterlab notebooks
 ```
 
-Supply your prepared CSV first; no outcome labels are bundled.
-See `data/README.md` for columns, units, joining guidance, and leakage precautions.
-`performance_class` is an example label name, not a predefined measure of performance.
+Select a notebook and choose **Run → Run All Cells** with the project’s Python kernel. The tuned notebooks read `data/processed/working.sqlite`. The Transfermarkt starter reads the generated `data/processed/transfermarkt/player_season.csv`. Raw data, generated databases, and fitted model files are local artifacts excluded from Git. For a fresh checkout, prepare the inputs before executing notebook cells. [Data setup and rebuild](data/README.md) · [Notebook guide](notebooks/README.md)
 
-The runner compares logistic regression, decision tree, AdaBoost, random forest,
-K-nearest neighbors, and SVM against a majority-class baseline. It fits preprocessing
-only on training rows and tests on the requested season using earlier seasons for
-training. Seasons must use consistently formatted starting years (`2023-2024`).
-All available supported features are used; edit the lists in `features.py` to change them.
+## Use the project
 
-Add `--position DF` to compare defenders (use your dataset's position labels).
-Add `--held-out-league Bundesliga` to exclude that league from training and test
-on its selected season, or `--league Bundesliga` for a within-league experiment.
-Use `--output reports/experiment_name.json` to keep separate results.
+- **Query the data.** The working database contains 25,241 matches, 726,823 player appearances, and 37,419 player-league-seasons. Use the table guide to select the right unit of observation and load it in pandas. [Data guide](data/README.md)
+- **Update source data.** Prepare the local Transfermarkt exports, refresh external fixtures and covered weather, then rebuild the reference and working databases. FBref has a separate collector. [Transfermarkt tables](docs/transfermarkt_tables.md) · [External providers and matching](docs/external_data.md) · [FBref collection](docs/fbref_download.md)
+- **Reuse a fitted model.** The season notebook writes a fitted scikit-learn pipeline. The match notebook writes the fitted preprocessor, logistic model, thresholds, and PyTorch checkpoint. [Model loading guide](models/README.md)
+- **Inspect or reproduce metrics.** The tuned evaluations and graphs are embedded in the notebooks. The command-line runner also supports labeled CSVs and the scoring view and can write a separate baseline report. [Reports guide](reports/README.md)
 
-These are initial comparisons, not tuned models. Choose models and tune parameters
-on separate validation seasons before using the final test season. Players can
-appear in multiple seasons: use player-disjoint splits later if evaluating unseen
-players. Next steps include source matching, a defensible outcome definition,
-position-specific feature sets, feature importance, and team/match experiments.
+## Run the next-season comparison
 
-## Download FBref data
+From the repository root, use the file that Transfermarkt preparation actually writes:
 
-The configurable SoccerData collector downloads published match/player tables
-from the 2010–11 season onward into `data/raw/fbref/`, with checkpoints and an
-optional continuous mode. See [download instructions](docs/fbref_download.md)
-and edit `config/fbref.json` to change leagues, years, categories, or intervals.
-Raw exports still need preparation before the model runner can use them.
+```powershell
+.\.venv\Scripts\python.exe scripts/run_experiment.py data/processed/transfermarkt/player_season.csv --task attacker_goals --test-season 2024 --output reports/attacker_goals_comparison.json
+.\.venv\Scripts\python.exe scripts/run_experiment.py data/processed/transfermarkt/player_season.csv --task playing_time --test-season 2024 --output reports/playing_time_comparison.json
+```
+
+Both commands compare performance-only, pre-season market-value-only and combined features on identical player rows. They validate on three earlier seasons, then evaluate the locked choices on 2024 predictors and report 2025–26 outcomes. See the [task definitions, coverage and measured results](docs/season_comparison.md). The separate [2017–18 Premier League Wyscout pilot](docs/wyscout_pilot.md) joins clubs, fixtures and players and distinguishes missing event coverage from zero events.

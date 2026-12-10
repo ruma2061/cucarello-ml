@@ -1,5 +1,7 @@
 """Reusable feature selection and training-only preprocessing."""
 
+from soccer_ml.season_tasks import PERFORMANCE, VALUE
+
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
@@ -9,7 +11,12 @@ NUMERIC_FEATURES = [
     "age", "height_cm", "weight_kg", "market_value_eur", "goals_per_match",
     "goals_per_season", "assists_per_match", "minutes_played", "matches_won",
     "annual_wage_eur",
+    "is_home", "market_value_before_match_eur", "prior_appearances",
+    "prior_goals", "prior_assists", "prior_minutes_played", "prior_goals_per90",
+    "prior_assists_per90", "prior_team_xg_matches", "prior_team_xg_for",
+    "prior_team_xg_against",
 ]
+NUMERIC_FEATURES = list(dict.fromkeys([*NUMERIC_FEATURES, *PERFORMANCE, VALUE]))
 CATEGORICAL_FEATURES = ["position", "league"]
 
 

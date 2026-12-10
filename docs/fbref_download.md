@@ -1,5 +1,10 @@
 # FBref downloader
 
+The completed model notebooks read the prepared Transfermarkt and working
+SQLite databases. Use this optional collector to explore additional source
+tables. A future FBref feature needs a verified player or fixture mapping
+before it can be added to the working database. [Current inputs and build steps](../data/README.md)
+
 This collector uses SoccerData's FBref web scraper, not an official FBref API.
 It defaults to the five project leagues, starting with **2010–2011**, through the
 latest season FBref lists within the current year. Years are inclusive **season
